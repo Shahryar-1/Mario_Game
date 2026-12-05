@@ -464,3 +464,77 @@ update_mario:
 
 .done:
     ret
+
+ ============================================================================
+; TILE LOOKUP HELPERS
+; Map Grid: 20 columns (16px wide each = 320px) x 16 rows (12px tall each = 192px)
+; ============================================================================
+; Input:  AX = pixel X, BX = pixel Y
+; Output: AL = tile ID, SI = address in active_map
+get_tile_at_pixel:
+    push bx
+    push cx
+    push dx
+
+    ; Clamp X to 0..319, Y to 0..191
+    cmp ax, 0
+    jge .x_ok
+    xor ax, ax
+.x_ok:
+    cmp ax, 319
+    jle .y_check
+    mov ax, 319
+.y_check:
+    cmp bx, 0
+    jge .y_ok
+    xor bx, bx
+.y_ok:
+    cmp bx, 191
+    jle .compute
+    mov bx, 191
+
+.compute:
+    ; Column = X / 16
+    shr ax, 4
+    mov cx, ax              ; CX = column (0..19)
+
+    ; Row = Y / 12
+    mov ax, bx
+    xor dx, dx
+    mov bx, 12
+    div bx                  ; AX = row (0..15)
+
+    ; Map index = Row * 20 + Column
+    imul ax, 20
+    add ax, cx
+    mov si, active_map
+    add si, ax
+    mov al, [si]
+
+    pop dx
+    pop cx
+    pop bx
+    ret
+
+; Input:  AX = pixel X, BX = pixel Y
+; Output: AL = 1 if solid block, 0 if passable
+is_solid_pixel:
+    push si
+    call get_tile_at_pixel
+    pop si
+    ; Solid tiles: 1 (Ground), 2 (Brick), 3 ('?' Block), 4 (Pipe), 7 (Empty Block)
+    cmp al, 1
+    je .solid
+    cmp al, 2
+    je .solid
+    cmp al, 3
+    je .solid
+    cmp al, 4
+    je .solid
+    cmp al, 7
+    je .solid
+    xor al, al
+    ret
+.solid:
+    mov al, 1
+    ret
