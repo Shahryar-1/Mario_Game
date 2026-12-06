@@ -1432,3 +1432,297 @@ draw_number_1d_buf:
     pop ax
     ret
 
+; ============================================================================
+; RETRO PC SPEAKER SOUND EFFECTS (Authentic 8253 PIT Channel 2 Beeps)
+; ============================================================================
+; Input: AX = Frequency Divider, CX = Duration loop count
+play_tone:
+    push ax
+    push cx
+    push dx
+
+    mov dx, ax
+    mov al, 0B6h
+    out 43h, al
+    mov al, dl
+    out 42h, al
+    mov al, dh
+    out 42h, al
+
+    in al, 61h
+    or al, 03h
+    out 61h, al
+
+.tone_wait:
+    push cx
+    mov cx, 450
+.inner:
+    nop
+    loop .inner
+    pop cx
+    loop .tone_wait
+
+    call speaker_off
+
+    pop dx
+    pop cx
+    pop ax
+    ret
+
+speaker_off:
+    push ax
+    in al, 61h
+    and al, 0FCh
+    out 61h, al
+    pop ax
+    ret
+
+sfx_jump:
+    mov ax, 2600
+    mov cx, 12
+    call play_tone
+    mov ax, 1800
+    mov cx, 15
+    call play_tone
+    ret
+
+sfx_coin:
+    mov ax, 1200
+    mov cx, 15
+    call play_tone
+    mov ax, 900
+    mov cx, 25
+    call play_tone
+    ret
+
+sfx_stomp:
+    mov ax, 3200
+    mov cx, 15
+    call play_tone
+    mov ax, 2000
+    mov cx, 15
+    call play_tone
+    ret
+
+sfx_hurt:
+    mov ax, 3500
+    mov cx, 25
+    call play_tone
+    mov ax, 4800
+    mov cx, 35
+    call play_tone
+    ret
+
+sfx_level_win:
+    mov ax, 1800
+    mov cx, 20
+    call play_tone
+    mov ax, 1500
+    mov cx, 20
+    call play_tone
+    mov ax, 1200
+    mov cx, 20
+    call play_tone
+    mov ax, 900
+    mov cx, 40
+    call play_tone
+    ret
+
+; ============================================================================
+; DATA SECTION: VARIABLES, SPRITES, AND 3 PLAYABLE LEVELS
+; ============================================================================
+section .data
+
+; --- Game State Variables ---
+buf_seg         dw 0
+old_int09_off   dw 0
+old_int09_seg   dw 0
+
+key_left        db 0
+key_right       db 0
+key_jump        db 0
+key_space       db 0
+key_r           db 0
+key_esc         db 0
+
+mario_x         dw 24
+mario_y         dw 132
+mario_vx        dw 0
+mario_vy        dw 0
+mario_on_ground db 0
+mario_dir       db 0                ; 0 = Right, 1 = Left
+gravity_tick    db 0
+anim_tick       db 0
+flip_flag       db 0
+
+score           dw 0
+coins_collected db 0
+lives           db 3
+current_level   db 1
+game_state      db 0                ; 0 = Play, 1 = Game Over, 2 = Victory
+
+tile_row        dw 0
+tile_col        dw 0
+
+; --- UI Text Strings ---
+str_mario       db 'MARIO:', 0
+str_coins       db 'COINS:', 0
+str_lives       db 'LIVES:', 0
+str_level       db 'LVL 1-', 0
+str_gameover    db 'GAME OVER!', 0
+str_victory     db 'YOU WIN! SUPER MARIO!', 0
+str_final_score db 'FINAL SCORE:', 0
+str_restart     db 'PRESS R OR SPACE TO PLAY', 0
+
+; ============================================================================
+; PIXEL-ART SPRITES (12x12 pixels, standard VGA Mode 13h palette)
+; Palette Key:
+;   00h = Transparent
+;   04h = Classic Red (Cap & Shirt)
+;   0Ch = Bright Red highlight
+;   06h = Brown (Hair, Mustache, Boots, Goomba body)
+;   0Eh = Skin Peach/Yellow / Gold Coin
+;   09h = Blue Overalls
+;   0Fh = Pure White
+; ============================================================================
+
+; --- MARIO SPRITE (12x12) ---
+sprite_mario:
+    db 00h,00h,00h,0Ch,0Ch,0Ch,0Ch,0Ch,00h,00h,00h,00h
+    db 00h,00h,0Ch,0Ch,0Ch,0Ch,0Ch,0Ch,0Ch,0Ch,0Ch,00h
+    db 00h,00h,06h,06h,06h,0Eh,0Eh,06h,0Eh,00h,00h,00h
+    db 00h,06h,0Eh,06h,0Eh,0Eh,0Eh,06h,0Eh,0Eh,0Eh,00h
+    db 00h,06h,0Eh,06h,06h,0Eh,0Eh,0Eh,06h,06h,06h,00h
+    db 00h,00h,06h,0Eh,0Eh,0Eh,0Eh,06h,06h,06h,00h,00h
+    db 00h,00h,0Ch,0Ch,09h,0Ch,0Ch,09h,0Ch,0Ch,00h,00h
+    db 00h,0Ch,0Ch,0Ch,09h,0Ch,0Ch,09h,0Ch,0Ch,0Ch,00h
+    db 00h,0Eh,0Eh,09h,09h,0Eh,09h,09h,09h,0Eh,0Eh,00h
+    db 00h,00h,09h,09h,09h,09h,09h,09h,09h,09h,00h,00h
+    db 00h,00h,09h,09h,09h,00h,00h,09h,09h,09h,00h,00h
+    db 00h,06h,06h,06h,00h,00h,00h,00h,06h,06h,06h,00h
+
+; --- GOOMBA ENEMY SPRITE (12x12) ---
+sprite_goomba:
+    db 00h,00h,00h,00h,06h,06h,06h,06h,00h,00h,00h,00h
+    db 00h,00h,00h,06h,06h,06h,06h,06h,06h,00h,00h,00h
+    db 00h,00h,06h,06h,06h,06h,06h,06h,06h,06h,00h,00h
+    db 00h,06h,06h,0Fh,01h,06h,06h,01h,0Fh,06h,06h,00h
+    db 00h,06h,06h,0Fh,01h,06h,06h,01h,0Fh,06h,06h,00h
+    db 06h,06h,06h,06h,06h,06h,06h,06h,06h,06h,06h,06h
+    db 06h,06h,06h,06h,06h,06h,06h,06h,06h,06h,06h,06h
+    db 00h,06h,06h,06h,06h,06h,06h,06h,06h,06h,06h,00h
+    db 00h,00h,00h,0Eh,0Eh,0Eh,0Eh,0Eh,0Eh,00h,00h,00h
+    db 00h,00h,00h,0Eh,0Eh,0Eh,0Eh,0Eh,0Eh,00h,00h,00h
+    db 00h,00h,08h,08h,08h,00h,00h,08h,08h,08h,00h,00h
+    db 00h,08h,08h,08h,08h,00h,00h,08h,08h,08h,08h,00h
+
+; --- COIN SPRITE (12x12) ---
+sprite_coin:
+    db 00h,00h,00h,00h,0Eh,0Eh,0Eh,0Eh,00h,00h,00h,00h
+    db 00h,00h,00h,0Eh,0Eh,0Fh,0Eh,0Eh,0Eh,00h,00h,00h
+    db 00h,00h,0Eh,0Eh,0Fh,06h,06h,0Eh,0Eh,0Eh,00h,00h
+    db 00h,00h,0Eh,0Eh,0Fh,06h,06h,0Eh,0Eh,0Eh,00h,00h
+    db 00h,00h,0Eh,0Eh,0Fh,06h,06h,0Eh,0Eh,0Eh,00h,00h
+    db 00h,00h,0Eh,0Eh,0Fh,06h,06h,0Eh,0Eh,0Eh,00h,00h
+    db 00h,00h,0Eh,0Eh,0Fh,06h,06h,0Eh,0Eh,0Eh,00h,00h
+    db 00h,00h,0Eh,0Eh,0Fh,06h,06h,0Eh,0Eh,0Eh,00h,00h
+    db 00h,00h,00h,0Eh,0Eh,0Eh,0Eh,0Eh,0Eh,00h,00h,00h
+    db 00h,00h,00h,00h,0Eh,0Eh,0Eh,0Eh,00h,00h,00h,00h
+    db 00h,00h,00h,00h,00h,00h,00h,00h,00h,00h,00h,00h
+    db 00h,00h,00h,00h,00h,00h,00h,00h,00h,00h,00h,00h
+
+; ============================================================================
+; LEVEL TILEMAPS (20 Columns x 16 Rows = 320 bytes per level)
+; Tile Legend:
+;   0 = Empty Sky
+;   1 = Ground Block
+;   2 = Brick Platform
+;   3 = '?' Question Prize Block
+;   4 = Green Pipe
+;   5 = Collectible Coin
+;   6 = Goal Flagpole
+;   7 = Used Steel Block
+; ============================================================================
+
+; --- LEVEL 1: WORLD 1-1 OVERWORLD ---
+level1_map:
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 ; Row 0 (HUD area)
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 ; Row 1
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 ; Row 2
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 ; Row 3
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 ; Row 4
+    db 0,0,0,0,0,0,0,0,0,0,5,5,5,0,0,0,0,0,0,0 ; Row 5
+    db 0,0,0,0,0,0,0,0,0,2,3,2,3,2,0,0,0,0,0,0 ; Row 6
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 ; Row 7
+    db 0,0,0,0,0,5,0,0,0,0,0,0,0,0,0,5,5,0,0,6 ; Row 8
+    db 0,0,0,0,2,3,2,0,0,0,0,0,0,0,2,2,2,0,0,6 ; Row 9
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,6 ; Row 10
+    db 0,0,0,0,0,0,0,0,4,0,0,0,0,0,0,0,0,0,0,6 ; Row 11
+    db 0,0,0,0,0,0,0,0,4,0,0,5,0,4,0,0,0,0,0,6 ; Row 12
+    db 1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1 ; Row 13 (Main floor)
+    db 1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1 ; Row 14
+    db 1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1 ; Row 15
+
+level1_enemies:
+    ;  X,   Y,  VX, Active
+    dw 90,  144,  1, 1
+    dw 170, 144, -1, 1
+    dw 160, 60,   1, 1
+    dw 250, 144, -1, 1
+
+; --- LEVEL 2: WORLD 1-2 UNDERGROUND CAVERN (Gaps & Elevated Platforms) ---
+level2_map:
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 ; Row 0
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 ; Row 1
+    db 2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2 ; Row 2 (Underground brick ceiling)
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 ; Row 3
+    db 0,0,0,0,0,0,0,0,0,0,0,5,5,5,0,0,0,0,0,0 ; Row 4
+    db 0,0,0,0,0,0,0,0,0,0,2,2,3,2,2,0,0,0,0,0 ; Row 5
+    db 0,0,0,0,0,0,5,5,0,0,0,0,0,0,0,0,0,0,0,0 ; Row 6
+    db 0,0,0,0,0,2,3,3,2,0,0,0,0,0,0,0,5,0,0,6 ; Row 7
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,2,2,0,6 ; Row 8
+    db 0,0,0,5,0,0,0,0,0,0,0,5,5,0,0,0,0,0,0,6 ; Row 9
+    db 0,0,2,2,2,0,0,0,0,0,2,2,2,2,0,0,0,0,0,6 ; Row 10
+    db 0,0,0,0,0,0,0,4,0,0,0,0,0,0,0,0,0,0,0,6 ; Row 11
+    db 0,0,0,0,0,0,0,4,0,0,0,0,0,0,0,0,0,0,0,6 ; Row 12
+    db 1,1,1,1,1,0,0,1,1,1,0,0,0,1,1,1,1,1,1,1 ; Row 13 (Floor with deadly pits!)
+    db 1,1,1,1,1,0,0,1,1,1,0,0,0,1,1,1,1,1,1,1 ; Row 14
+    db 1,1,1,1,1,0,0,1,1,1,0,0,0,1,1,1,1,1,1,1 ; Row 15
+
+level2_enemies:
+    dw 96,  72,   1, 1
+    dw 180, 48,  -1, 1
+    dw 176, 108,  1, 1
+    dw 240, 144, -1, 1
+
+; --- LEVEL 3: WORLD 1-3 SKYTRESS CHALLENGE ---
+level3_map:
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 ; Row 0
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 ; Row 1
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 ; Row 2
+    db 0,0,0,0,0,0,0,0,0,0,0,0,5,5,5,0,0,0,0,0 ; Row 3
+    db 0,0,0,0,0,0,0,0,0,0,0,2,3,3,2,0,0,0,0,6 ; Row 4
+    db 0,0,0,0,0,0,0,5,5,0,0,0,0,0,0,0,0,0,0,6 ; Row 5
+    db 0,0,0,0,0,0,2,2,2,2,0,0,0,0,0,0,2,2,2,6 ; Row 6
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,6 ; Row 7
+    db 0,0,0,5,5,0,0,0,0,0,0,0,5,5,0,0,0,0,0,6 ; Row 8
+    db 0,0,2,3,2,0,0,0,0,0,0,2,2,2,2,0,0,0,0,6 ; Row 9
+    db 0,0,0,0,0,0,0,5,5,0,0,0,0,0,0,0,0,0,0,6 ; Row 10
+    db 0,0,0,0,0,0,2,2,2,0,0,0,0,0,0,0,4,0,0,6 ; Row 11
+    db 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,4,0,0,6 ; Row 12
+    db 1,1,1,1,0,0,0,0,0,0,1,1,1,0,0,1,1,1,1,1 ; Row 13
+    db 1,1,1,1,0,0,0,0,0,0,1,1,1,0,0,1,1,1,1,1 ; Row 14
+    db 1,1,1,1,0,0,0,0,0,0,1,1,1,0,0,1,1,1,1,1 ; Row 15
+
+level3_enemies:
+    dw 112, 60,   1, 1
+    dw 192, 36,  -1, 1
+    dw 192, 96,   1, 1
+    dw 275, 144, -1, 1
+
+; --- Runtime Active Map & Enemy Buffers ---
+active_map:
+    times 320 db 0
+
+enemies:
+    times 16 dw 0
