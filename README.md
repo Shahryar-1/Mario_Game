@@ -58,7 +58,7 @@ The player starts with 3 lives. A life is lost by touching a Goomba from the sid
 Assemble the source into a DOS `.COM` file:
 
 ```
-nasm -f bin mario.asm -o mario.com
+nasm -f bin Game.asm -o GAME.COM
 ```
 
 Run it in DOSBox:
@@ -67,27 +67,28 @@ Run it in DOSBox:
 dosbox
 Z:\> mount c C:\path\to\project
 Z:\> c:
-C:\> mario.com
+C:\> GAME.COM
 ```
 
 The game was tested in DOSBox at 3000 cycles. The sound effects use delay loops, so their length depends on the emulated CPU speed.
 
 ## Project Structure
 
-The whole game is one source file, divided into eight modules.
+The source code is organized into separate `.asm` files, with `Game.asm` serving as the entry point that includes each module via NASM `%include`:
 
-| Module | Responsibility |
+| File | Responsibility |
 |---|---|
-| 1 | Start-up, main loop and game states |
-| 2 | Keyboard interrupt handler (INT 09h) |
-| 3 | Level loader |
-| 4 | Level data (tile maps and enemy tables) |
-| 5 | Mario physics, movement and tile collision |
-| 6 | Items, goal flag, enemies and lives |
-| 7 | Graphics engine (double buffer, tiles, sprites) |
-| 8 | HUD, text and end screens |
-
-Sound effects are produced by `play_tone`, which programs channel 2 of the 8253/8254 timer and gates the PC speaker through port 61h.
+| `Game.asm` | Entry point, start-up, main game loop, game states, and module includes |
+| `keyboard.asm` | Keyboard interrupt handler (`INT 09h`) |
+| `loader.asm` | Level loader (resets Mario and copies level map/enemies into active memory) |
+| `physics.asm` | Mario physics, movement, tile collision, and tile lookup helpers |
+| `gameplay.asm` | Collectibles, goal flag, Goomba enemy AI, and life/respawn handler |
+| `graphics.asm` | Double-buffered VGA Mode 13h engine, scenery, tiles, 12x12 sprites, and vsync |
+| `hud.asm` | HUD, Game Over / Victory screens, and BIOS 8x8 ROM font text renderer |
+| `sound.asm` | PC speaker sound effects (`play_tone` via 8253 PIT channel 2 and port 61h) |
+| `data.asm` | Game state variables and UI text strings |
+| `sprites.asm` | 12x12 pixel-art sprite data (Mario, Goomba, coin) |
+| `levels.asm` | Level tilemaps, enemy spawn tables (Levels 1–3), and runtime buffers |
 
 ## Known Limitations
 
